@@ -117,6 +117,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- تسجيل الدخول عبر Xtream Codes -->
@@ -200,7 +201,7 @@
                     </StackPanel>
                 </Expander>
 
-                <!-- اختيار المجموعة -->
+                <!-- اختيار المجموعة (مع VirtualizingStackPanel لمنع البطء مع مئات المجموعات) -->
                 <StackPanel Grid.Row="1" Margin="0,0,0,8">
                     <TextBlock Text="المجموعة"
                                Foreground="#9AA6BF"
@@ -208,7 +209,17 @@
                                Margin="0,0,0,3" />
                     <ComboBox x:Name="CategoryComboBox"
                               Padding="6,5"
-                              SelectionChanged="CategoryComboBox_SelectionChanged" />
+                              IsTextSearchEnabled="False"
+                              ScrollViewer.CanContentScroll="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              SelectionChanged="CategoryComboBox_SelectionChanged">
+                        <ComboBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ComboBox.ItemsPanel>
+                    </ComboBox>
                 </StackPanel>
 
                 <!-- البحث الفوري في القنوات -->
@@ -232,21 +243,34 @@
                            Margin="0,0,0,6"
                            FontSize="11"
                            Foreground="#94A3B8"
+                           TextWrapping="Wrap"
                            Text="القنوات: 0 — انقر مرتين على القناة للتشغيل" />
 
-                <!-- قائمة القنوات المباشرة (Virtualization لدعم عشرات الآلاف من القنوات) -->
+                <!-- قائمة القنوات المباشرة (بحد أقصى 300 قناة لكل دفعة لمنع تجمّد ويندوز 11) -->
                 <ListBox x:Name="ChannelsListBox"
                          Grid.Row="4"
                          Background="#0B0E15"
                          BorderBrush="#252C3D"
                          BorderThickness="1"
                          DisplayMemberPath="Name"
+                         IsTextSearchEnabled="False"
                          ItemContainerStyle="{StaticResource ChannelItemStyle}"
+                         ScrollViewer.CanContentScroll="True"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Item"
                          MouseDoubleClick="ChannelsListBox_MouseDoubleClick"
                          KeyDown="ChannelsListBox_KeyDown" />
+
+                <!-- زر تحميل الدفعة التالية من القنوات -->
+                <Button x:Name="LoadMoreChannelsButton"
+                        Grid.Row="5"
+                        Margin="0,6,0,0"
+                        Visibility="Collapsed"
+                        Style="{StaticResource DarkButtonStyle}"
+                        Content="عرض المزيد من القنوات"
+                        Click="LoadMoreChannelsButton_Click" />
             </Grid>
         </Border>
 
