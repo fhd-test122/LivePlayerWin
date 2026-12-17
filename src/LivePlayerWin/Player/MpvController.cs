@@ -197,7 +197,7 @@ public sealed class MpvController : IDisposable
             return;
         }
 
-        var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessage>(dataPtr);
+        var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessageData>(dataPtr);
         var prefix = Marshal.PtrToStringUTF8(msg.Prefix) ?? "mpv";
         var level = Marshal.PtrToStringUTF8(msg.Level) ?? "info";
         var text = (Marshal.PtrToStringUTF8(msg.Text) ?? string.Empty).Trim();
@@ -257,7 +257,7 @@ public sealed class MpvController : IDisposable
             return;
         }
 
-        var endInfo = Marshal.PtrToStructure<MpvNative.MpvEventEndFile>(dataPtr);
+        var endInfo = Marshal.PtrToStructure<MpvNative.MpvEventEndFileData>(dataPtr);
         WriteLog($"[EVENT] EndFile reason={endInfo.Reason}, error={endInfo.Error}");
 
         switch (endInfo.Reason)
