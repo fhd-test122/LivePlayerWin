@@ -35,7 +35,7 @@ internal static class MpvNative
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct MpvEventEndFile
+    internal struct MpvEventEndFileData
     {
         public int Reason;
         public int Error;
@@ -45,7 +45,7 @@ internal static class MpvNative
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct MpvEventLogMessage
+    internal struct MpvEventLogMessageData
     {
         public IntPtr Prefix;
         public IntPtr Level;
