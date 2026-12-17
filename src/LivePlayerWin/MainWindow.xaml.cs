@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using LivePlayerWin.Player;
 using LivePlayerWin.Services;
@@ -11,8 +13,14 @@ public partial class MainWindow : Window
 {
     private const int ChannelDisplayBatchSize = 300;
 
+    private static readonly SolidColorBrush GreenBrush = CreateFrozenBrush(0x22, 0xC5, 0x5E);
+    private static readonly SolidColorBrush AmberBrush = CreateFrozenBrush(0xFB, 0xBF, 0x24);
+    private static readonly SolidColorBrush RedBrush = CreateFrozenBrush(0xEF, 0x44, 0x44);
+    private static readonly SolidColorBrush PurpleBrush = CreateFrozenBrush(0xA7, 0x8B, 0xFA);
+
     private readonly XtreamService _xtreamService = new();
     private readonly DispatcherTimer _searchDebounceTimer;
+    private readonly DispatcherTimer _statsTimer;
 
     private MpvController? _mpv;
     private XtreamCredentials? _activeCredentials;
@@ -22,6 +30,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _xtreamCts;
     private int _filterVersion;
     private bool _suppressCategorySelection;
+    private bool _statsUpdateRunning;
+    private long _lastDroppedFrames;
 
     private bool _isMuted;
     private bool _isFullscreen;
@@ -39,6 +49,19 @@ public partial class MainWindow : Window
             Interval = TimeSpan.FromMilliseconds(180)
         };
         _searchDebounceTimer.Tick += SearchDebounceTimer_Tick;
+
+        _statsTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _statsTimer.Tick += StatsTimer_Tick;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -51,7 +74,11 @@ public partial class MainWindow : Window
             _mpv.StatusChanged += Mpv_StatusChanged;
             _mpv.Initialize(VideoHost.Handle);
             _mpv.SetVolume(VolumeSlider.Value);
-            StatusText.Text = "المحرك جاهز (d3d11va / gpu-next) — سجّل الدخول عبر Xtream Codes أو أدخل رابط قناة.";
+            _mpv.ApplyUpscalePreset(GetSelectedUpscalePreset());
+            _mpv.ApplyFrameBoost(GetSelectedFrameBoostMode(), SmartBypassCheckBox.IsChecked == true);
+            _statsTimer.Start();
+
+            StatusText.Text = "المحرك جاهز (d3d11va / gpu-next) — اختر قناة وجرّب أوضاع 4K ورفع الفريمات.";
         }
         catch (DllNotFoundException)
         {
@@ -74,6 +101,7 @@ public partial class MainWindow : Window
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _searchDebounceTimer.Stop();
+        _statsTimer.Stop();
 
         _xtreamCts?.Cancel();
         _xtreamCts?.Dispose();
@@ -90,6 +118,198 @@ public partial class MainWindow : Window
     private void Mpv_StatusChanged(string message)
     {
         Dispatcher.BeginInvoke(() => StatusText.Text = message);
+    }
+
+    private async void StatsTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_statsUpdateRunning || _mpv is null || !_mpv.IsInitialized)
+        {
+            return;
+        }
+
+        _statsUpdateRunning = true;
+        try
+        {
+            var mpv = _mpv;
+            var stats = await Task.Run(mpv.GetLiveStats);
+            UpdateStatsDisplay(stats);
+        }
+        catch
+        {
+            // تجاهل أي خطأ مؤقت أثناء إغلاق المحرك
+        }
+        finally
+        {
+            _statsUpdateRunning = false;
+        }
+    }
+
+    private void UpdateStatsDisplay(PlaybackStats stats)
+    {
+        if (!stats.IsPlaying)
+        {
+            StatsResolutionText.Text = "-- → --";
+            StatsFpsText.Text = "--";
+            StatsBitrateText.Text = "--";
+            StatsHwDecText.Text = "--";
+            StatsHwDecText.Foreground = PurpleBrush;
+            StatsShaderText.Text = stats.ActiveShaderName;
+            StatsDroppedText.Text = "0";
+            StatsDroppedText.Foreground = GreenBrush;
+            _lastDroppedFrames = 0;
+            return;
+        }
+
+        StatsResolutionText.Text = stats.OutputWidth > 0 && stats.OutputHeight > 0
+            ? $"{stats.SourceWidth}x{stats.SourceHeight} → {stats.OutputWidth}x{stats.OutputHeight}"
+            : $"{stats.SourceWidth}x{stats.SourceHeight}";
+
+        var srcFps = stats.SourceFps > 0
+            ? Math.Round(stats.SourceFps, 1).ToString(CultureInfo.InvariantCulture)
+            : "--";
+        var dispFps = stats.DisplayFps > 0
+            ? Math.Round(stats.DisplayFps, 0).ToString(CultureInfo.InvariantCulture)
+            : "--";
+
+        if (stats.IsSmartBypassTriggered)
+        {
+            StatsFpsText.Text = $"{srcFps}fps (تجاوز ذكي • شاشة {dispFps}Hz)";
+        }
+        else if (stats.IsInterpolationActive)
+        {
+            StatsFpsText.Text = $"{srcFps} → {dispFps}fps (تنعيم مفعّل)";
+        }
+        else
+        {
+            StatsFpsText.Text = $"{srcFps}fps (شاشة {dispFps}Hz)";
+        }
+
+        if (stats.VideoBitrateKbps >= 1000)
+        {
+            StatsBitrateText.Text =
+                $"{(stats.VideoBitrateKbps / 1000.0).ToString("0.00", CultureInfo.InvariantCulture)} Mbps";
+        }
+        else if (stats.VideoBitrateKbps > 0)
+        {
+            StatsBitrateText.Text =
+                $"{Math.Round(stats.VideoBitrateKbps).ToString("N0", CultureInfo.InvariantCulture)} kbps";
+        }
+        else
+        {
+            StatsBitrateText.Text = "--";
+        }
+
+        StatsHwDecText.Text = stats.HwDecCurrent;
+        StatsHwDecText.Foreground = string.Equals(stats.HwDecCurrent, "CPU", StringComparison.OrdinalIgnoreCase)
+            ? AmberBrush
+            : PurpleBrush;
+
+        StatsShaderText.Text = stats.ActiveShaderName;
+
+        var delta = stats.DroppedFrames >= _lastDroppedFrames
+            ? stats.DroppedFrames - _lastDroppedFrames
+            : 0;
+        _lastDroppedFrames = stats.DroppedFrames;
+
+        StatsDroppedText.Text = delta > 0
+            ? $"{stats.DroppedFrames:N0} (+{delta}/ث)"
+            : $"{stats.DroppedFrames:N0}";
+
+        if (delta >= 3)
+        {
+            StatsDroppedText.Foreground = RedBrush;
+        }
+        else if (delta > 0)
+        {
+            StatsDroppedText.Foreground = AmberBrush;
+        }
+        else
+        {
+            StatsDroppedText.Foreground = GreenBrush;
+        }
+    }
+
+    private UpscalePreset GetSelectedUpscalePreset()
+    {
+        if (UpscaleComboBox.SelectedItem is ComboBoxItem item &&
+            item.Tag is string tag &&
+            int.TryParse(tag, out var value) &&
+            Enum.IsDefined(typeof(UpscalePreset), value))
+        {
+            return (UpscalePreset)value;
+        }
+
+        return UpscalePreset.Original;
+    }
+
+    private FrameBoostMode GetSelectedFrameBoostMode()
+    {
+        if (FrameBoostComboBox.SelectedItem is ComboBoxItem item &&
+            item.Tag is string tag &&
+            int.TryParse(tag, out var value) &&
+            Enum.IsDefined(typeof(FrameBoostMode), value))
+        {
+            return (FrameBoostMode)value;
+        }
+
+        return FrameBoostMode.Off;
+    }
+
+    private void UpscaleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _mpv is null || !_mpv.IsInitialized)
+        {
+            return;
+        }
+
+        StatusText.Text = _mpv.ApplyUpscalePreset(GetSelectedUpscalePreset());
+    }
+
+    private void QuickCompareButton_Click(object sender, RoutedEventArgs e)
+    {
+        CycleUpscalePreset();
+    }
+
+    private void CycleUpscalePreset()
+    {
+        if (UpscaleComboBox.Items.Count == 0)
+        {
+            return;
+        }
+
+        UpscaleComboBox.SelectedIndex = (UpscaleComboBox.SelectedIndex + 1) % UpscaleComboBox.Items.Count;
+    }
+
+    private void CycleFrameBoostMode()
+    {
+        if (FrameBoostComboBox.Items.Count == 0)
+        {
+            return;
+        }
+
+        FrameBoostComboBox.SelectedIndex = (FrameBoostComboBox.SelectedIndex + 1) % FrameBoostComboBox.Items.Count;
+    }
+
+    private void FrameBoostComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyCurrentFrameBoost();
+    }
+
+    private void SmartBypassCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        ApplyCurrentFrameBoost();
+    }
+
+    private void ApplyCurrentFrameBoost()
+    {
+        if (!IsLoaded || _mpv is null || !_mpv.IsInitialized)
+        {
+            return;
+        }
+
+        var mode = GetSelectedFrameBoostMode();
+        var smartBypass = SmartBypassCheckBox.IsChecked == true;
+        StatusText.Text = _mpv.ApplyFrameBoost(mode, smartBypass);
     }
 
     private void LoadSavedXtreamCredentials()
@@ -341,6 +561,7 @@ public partial class MainWindow : Window
 
         try
         {
+            _lastDroppedFrames = 0;
             _activeCredentials.OutputFormat = GetSelectedOutputFormat();
             var streamUrl = XtreamService.BuildLiveStreamUrl(_activeCredentials, channel.StreamId);
             _mpv.Play(streamUrl, channel.Name);
@@ -374,6 +595,7 @@ public partial class MainWindow : Window
 
         try
         {
+            _lastDroppedFrames = 0;
             _mpv.Play(UrlTextBox.Text);
         }
         catch (Exception ex)
@@ -384,6 +606,7 @@ public partial class MainWindow : Window
 
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
+        _lastDroppedFrames = 0;
         _mpv?.Stop();
     }
 
@@ -435,6 +658,23 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape && _isFullscreen)
         {
             ToggleFullscreen();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F6)
+        {
+            CycleUpscalePreset();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F7)
+        {
+            CycleFrameBoostMode();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F8)
+        {
+            ControlBar.Visibility = ControlBar.Visibility == Visibility.Visible
+                ? Visibility.Collapsed
+                : Visibility.Visible;
             e.Handled = true;
         }
     }
