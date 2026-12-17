@@ -9,14 +9,19 @@ namespace LivePlayerWin;
 
 public partial class MainWindow : Window
 {
+    private const int ChannelDisplayBatchSize = 300;
+
     private readonly XtreamService _xtreamService = new();
     private readonly DispatcherTimer _searchDebounceTimer;
 
     private MpvController? _mpv;
     private XtreamCredentials? _activeCredentials;
     private List<XtreamChannel> _allChannels = [];
+    private List<XtreamChannel> _filteredChannels = [];
+    private int _displayedChannelCount;
     private CancellationTokenSource? _xtreamCts;
     private int _filterVersion;
+    private bool _suppressCategorySelection;
 
     private bool _isMuted;
     private bool _isFullscreen;
@@ -153,8 +158,16 @@ public partial class MainWindow : Window
             _allChannels = result.Channels;
             _xtreamService.SaveCredentials(credentials);
 
-            CategoryComboBox.ItemsSource = result.Categories;
-            CategoryComboBox.SelectedIndex = result.Categories.Count > 0 ? 0 : -1;
+            _suppressCategorySelection = true;
+            try
+            {
+                CategoryComboBox.ItemsSource = result.Categories;
+                CategoryComboBox.SelectedIndex = result.Categories.Count > 0 ? 0 : -1;
+            }
+            finally
+            {
+                _suppressCategorySelection = false;
+            }
 
             XtreamInfoText.Text =
                 $"متصل ({result.AccountStatus}) • الانتهاء: {result.ExpirationText} • {result.Channels.Count:N0} قناة";
@@ -193,7 +206,7 @@ public partial class MainWindow : Window
 
     private async void CategoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded)
+        if (!IsLoaded || _suppressCategorySelection)
         {
             return;
         }
@@ -265,8 +278,38 @@ public partial class MainWindow : Window
             return;
         }
 
-        ChannelsListBox.ItemsSource = filtered;
-        ChannelsCountText.Text = $"القنوات: {filtered.Count:N0} — انقر مرتين على القناة للتشغيل";
+        _filteredChannels = filtered;
+        _displayedChannelCount = Math.Min(ChannelDisplayBatchSize, _filteredChannels.Count);
+        UpdateDisplayedChannels();
+    }
+
+    private void UpdateDisplayedChannels()
+    {
+        var visible = _filteredChannels.Take(_displayedChannelCount).ToList();
+        ChannelsListBox.ItemsSource = visible;
+
+        if (_filteredChannels.Count > _displayedChannelCount)
+        {
+            var remaining = _filteredChannels.Count - _displayedChannelCount;
+            var nextBatch = Math.Min(ChannelDisplayBatchSize, remaining);
+            ChannelsCountText.Text =
+                $"عرض {_displayedChannelCount:N0} من {_filteredChannels.Count:N0} قناة — اختر مجموعة أو ابحث";
+            LoadMoreChannelsButton.Content = $"عرض {nextBatch:N0} قناة إضافية (المتبقي {remaining:N0})";
+            LoadMoreChannelsButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ChannelsCountText.Text = $"القنوات: {_filteredChannels.Count:N0} — انقر مرتين على القناة للتشغيل";
+            LoadMoreChannelsButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void LoadMoreChannelsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _displayedChannelCount = Math.Min(
+            _displayedChannelCount + ChannelDisplayBatchSize,
+            _filteredChannels.Count);
+        UpdateDisplayedChannels();
     }
 
     private void ChannelsListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
