@@ -20,6 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\assets\shaders\*.glsl"
+          Link="shaders\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="native\*.dll"
           Condition="Exists('native')"
           Link="%(Filename)%(Extension)"
