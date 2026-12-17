@@ -53,7 +53,6 @@ public sealed class MpvController : IDisposable
             MpvNative.mpv_set_option_string(_handle, "vo", "gpu-next");
             MpvNative.mpv_set_option_string(_handle, "gpu-api", "d3d11");
             MpvNative.mpv_set_option_string(_handle, "hwdec", "d3d11va");
-            MpvNative.mpv_set_option_string(_handle, "force-window", "yes");
             MpvNative.mpv_set_option_string(_handle, "user-agent", "VLC/3.0.20 LibVLC/3.0.20");
             MpvNative.mpv_set_option_string(_handle, "tls-verify", "no");
             MpvNative.mpv_set_option_string(_handle, "osd-level", "0");
@@ -77,7 +76,8 @@ public sealed class MpvController : IDisposable
                 $"فشل تهيئة libmpv: {MpvNative.GetErrorString(initResult)}");
         }
 
-        MpvNative.mpv_request_log_messages(_handle, "info");
+        // تسجيل التحذيرات والأخطاء فقط لمنع إبطاء حلقة الأحداث
+        MpvNative.mpv_request_log_messages(_handle, "warn");
         StartEventLoop();
     }
 
@@ -99,7 +99,7 @@ public sealed class MpvController : IDisposable
             ? "جاري الاتصال بالبث..."
             : $"جاري الاتصال بقناة: {_currentChannelName}...");
 
-        SendCommand("loadfile", trimmedUrl, "replace");
+        SendCommandAsync("loadfile", trimmedUrl, "replace");
     }
 
     public void Stop()
@@ -110,7 +110,7 @@ public sealed class MpvController : IDisposable
         }
 
         _currentChannelName = null;
-        SendCommand("stop");
+        SendCommandAsync("stop");
         RaiseStatus("تم إيقاف البث.");
     }
 
@@ -123,7 +123,7 @@ public sealed class MpvController : IDisposable
 
         var clamped = Math.Clamp(Math.Round(volume), 0, 100);
         var value = clamped.ToString(CultureInfo.InvariantCulture);
-        CheckResult(MpvNative.mpv_set_property_string(_handle, "volume", value), "ضبط الصوت");
+        SendCommandAsync("set", "volume", value);
     }
 
     public void SetMute(bool muted)
@@ -134,7 +134,7 @@ public sealed class MpvController : IDisposable
         }
 
         var value = muted ? "yes" : "no";
-        CheckResult(MpvNative.mpv_set_property_string(_handle, "mute", value), "كتم الصوت");
+        SendCommandAsync("set", "mute", value);
     }
 
     private void StartEventLoop()
@@ -199,7 +199,7 @@ public sealed class MpvController : IDisposable
 
         var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessageData>(dataPtr);
         var prefix = Marshal.PtrToStringUTF8(msg.Prefix) ?? "mpv";
-        var level = Marshal.PtrToStringUTF8(msg.Level) ?? "info";
+        var level = Marshal.PtrToStringUTF8(msg.Level) ?? "warn";
         var text = (Marshal.PtrToStringUTF8(msg.Text) ?? string.Empty).Trim();
 
         if (string.IsNullOrEmpty(text))
@@ -283,7 +283,7 @@ public sealed class MpvController : IDisposable
         }
     }
 
-    private void SendCommand(params string[] args)
+    private void SendCommandAsync(params string[] args)
     {
         var pointers = new IntPtr[args.Length + 1];
         try
@@ -294,7 +294,7 @@ public sealed class MpvController : IDisposable
             }
 
             pointers[^1] = IntPtr.Zero;
-            var result = MpvNative.mpv_command(_handle, pointers);
+            var result = MpvNative.mpv_command_async(_handle, 0, pointers);
             CheckResult(result, args[0]);
         }
         finally
@@ -328,7 +328,7 @@ public sealed class MpvController : IDisposable
         }
         catch
         {
-            // تجاهل خطأ الكتابة في السجل حتى لا يتعطل تشغيل البرنامج
+            // تجاهل خطأ الكتابة في السجل
         }
     }
 
