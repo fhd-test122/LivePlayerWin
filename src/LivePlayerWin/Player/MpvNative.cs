@@ -81,12 +81,6 @@ internal static class MpvNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int mpv_set_property_string(
-        IntPtr ctx,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
-
-    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr mpv_get_property_string(
         IntPtr ctx,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
@@ -95,7 +89,10 @@ internal static class MpvNative
     internal static extern void mpv_free(IntPtr data);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int mpv_command(IntPtr ctx, IntPtr[] args);
+    internal static extern int mpv_command_async(
+        IntPtr ctx,
+        ulong replyUserdata,
+        IntPtr[] args);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
