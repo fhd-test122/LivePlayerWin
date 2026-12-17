@@ -2,11 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:player="clr-namespace:LivePlayerWin.Player"
-        Title="LivePlayerWin — بث مباشر"
+        Title="LivePlayerWin — بث مباشر (اختبار 4K)"
         Width="1360"
-        Height="780"
-        MinWidth="820"
-        MinHeight="480"
+        Height="800"
+        MinWidth="860"
+        MinHeight="520"
         Background="#0B0D12"
         FlowDirection="LeftToRight"
         WindowStartupLocation="CenterScreen"
@@ -54,6 +54,15 @@
             <Setter Property="Background" Value="#2563EB" />
             <Setter Property="BorderBrush" Value="#3B82F6" />
             <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="StatBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="#0B0E15" />
+            <Setter Property="BorderBrush" Value="#252C3D" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Margin" Value="0,0,6,4" />
         </Style>
 
         <Style x:Key="ChannelItemStyle" TargetType="ListBoxItem">
@@ -274,7 +283,7 @@
             </Grid>
         </Border>
 
-        <!-- شريط التحكم السفلي (صوت القناة الأصلي فقط + رابط مباشر + ملء الشاشة) -->
+        <!-- شريط التحكم السفلي + لوحة اختبار 4K والفريمات + عدّاد الأداء الحي -->
         <Border x:Name="ControlBar"
                 Grid.Row="1"
                 Grid.Column="0"
@@ -288,8 +297,11 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
+                <!-- الصف 0: التحكم بالتشغيل والصوت وملء الشاشة -->
                 <DockPanel Grid.Row="0" LastChildFill="True">
                     <Button x:Name="ToggleSidebarButton"
                             DockPanel.Dock="Left"
@@ -359,9 +371,153 @@
                              KeyDown="UrlTextBox_KeyDown" />
                 </DockPanel>
 
+                <!-- الصف 1: لوحة اختبار المرحلة 4 (4K Upscaling + رفع الفريمات + التجاوز الذكي) -->
+                <Border Grid.Row="1"
+                        Margin="0,8,0,0"
+                        Padding="8,6"
+                        Background="#10141E"
+                        BorderBrush="#242C40"
+                        BorderThickness="1"
+                        CornerRadius="5">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="رفع الدقة 4K:"
+                                   Foreground="#CBD5E1"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox x:Name="UpscaleComboBox"
+                                  Width="230"
+                                  SelectedIndex="0"
+                                  Padding="6,4"
+                                  Margin="0,0,8,0"
+                                  VerticalAlignment="Center"
+                                  SelectionChanged="UpscaleComboBox_SelectionChanged">
+                            <ComboBoxItem Content="أصلي (بدون معالجة - للمقارنة)" Tag="0" />
+                            <ComboBoxItem Content="رياضي 4K متوازن (Spline36 + CAS)" Tag="1" />
+                            <ComboBoxItem Content="أقصى جودة 4K (EWA Lanczos + Ultra)" Tag="2" />
+                        </ComboBox>
+
+                        <Button x:Name="QuickCompareButton"
+                                Content="تبديل سريع (F6)"
+                                Style="{StaticResource DarkButtonStyle}"
+                                Padding="10,4"
+                                Margin="0,0,14,0"
+                                ToolTip="التبديل اللحظي بين الأوضاع لمقارنة جودة 4K أثناء المباراة"
+                                Click="QuickCompareButton_Click" />
+
+                        <TextBlock Text="رفع الفريمات:"
+                                   Foreground="#CBD5E1"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox x:Name="FrameBoostComboBox"
+                                  Width="205"
+                                  SelectedIndex="0"
+                                  Padding="6,4"
+                                  Margin="0,0,10,0"
+                                  VerticalAlignment="Center"
+                                  SelectionChanged="FrameBoostComboBox_SelectionChanged">
+                            <ComboBoxItem Content="متوقف (فريمات القناة الأصلية)" Tag="0" />
+                            <ComboBoxItem Content="تنعيم حاد (Oversample)" Tag="1" />
+                            <ComboBoxItem Content="تنعيم ناعم (Mitchell)" Tag="2" />
+                        </ComboBox>
+
+                        <CheckBox x:Name="SmartBypassCheckBox"
+                                  Content="تجاوز ذكي لقنوات 50/60fps"
+                                  IsChecked="True"
+                                  Foreground="#E2E8F0"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0"
+                                  ToolTip="يعطّل تنعيم الفريمات تلقائياً إذا كانت القناة تبث أصلاً بـ 50 أو 60 إطاراً"
+                                  Checked="SmartBypassCheckBox_Changed"
+                                  Unchecked="SmartBypassCheckBox_Changed" />
+
+                        <TextBlock Text="(اختصارات بملء الشاشة: F6 للصورة • F7 للفريمات • F8 لإظهار/إخفاء الشريط)"
+                                   Foreground="#7C8AA5"
+                                   FontSize="11"
+                                   VerticalAlignment="Center" />
+                    </WrapPanel>
+                </Border>
+
+                <!-- الصف 2: عدّاد الأداء الحي لقياس كفاءة AMD Radeon 780M -->
+                <WrapPanel Grid.Row="2" Margin="0,7,0,0" Orientation="Horizontal">
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الدقة: " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsResolutionText"
+                                       FlowDirection="LeftToRight"
+                                       Text="-- → --"
+                                       Foreground="#F8FAFC"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الفريمات: " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsFpsText"
+                                       FlowDirection="LeftToRight"
+                                       Text="--"
+                                       Foreground="#38BDF8"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="البيتريت: " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsBitrateText"
+                                       FlowDirection="LeftToRight"
+                                       Text="--"
+                                       Foreground="#E2E8F0"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="فك التشفير: " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsHwDecText"
+                                       FlowDirection="LeftToRight"
+                                       Text="--"
+                                       Foreground="#A78BFA"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="الشيدر: " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsShaderText"
+                                       FlowDirection="LeftToRight"
+                                       Text="بدون"
+                                       Foreground="#FBBF24"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource StatBadgeStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="إطارات متساقطة (Dropped): " Foreground="#94A3B8" FontSize="11" />
+                            <TextBlock x:Name="StatsDroppedText"
+                                       FlowDirection="LeftToRight"
+                                       Text="0"
+                                       Foreground="#22C55E"
+                                       FontSize="11"
+                                       FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
+                </WrapPanel>
+
+                <!-- الصف 3: سطر الحالة -->
                 <TextBlock x:Name="StatusText"
-                           Grid.Row="1"
-                           Margin="0,8,0,0"
+                           Grid.Row="3"
+                           Margin="0,4,0,0"
                            FontSize="12"
                            Foreground="#9AA6BF"
                            Text="جاهز — سجّل الدخول عبر Xtream Codes أو أدخل رابط قناة مباشر." />
